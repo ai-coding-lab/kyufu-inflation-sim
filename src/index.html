@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>給付金100万円インフレシミュレーター</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; background: #000; color: #fff; font-family: "Inter", "Noto Sans JP", system-ui, sans-serif; overflow: hidden; }
+    body { display: grid; place-items: center; }
+    #fx { position: fixed; inset: 0; width: 100%; height: 100%; opacity: 0.42; }
+    .stage {
+      position: relative; width: 100vw; height: 100vh;
+      background:
+        radial-gradient(circle at 72% 12%, rgba(255, 45, 85, 0.18), transparent 30%),
+        radial-gradient(circle at 18% 50%, rgba(0, 212, 255, 0.15), transparent 34%),
+        linear-gradient(180deg, #05070b 0%, #000 56%, #070100 100%);
+      overflow: hidden; border: 1px solid rgba(0, 212, 255, 0.22);
+    }
+    .stage::before {
+      content: ""; position: absolute; inset: 0;
+      background-image: linear-gradient(rgba(255,255,255,0.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px);
+      background-size: 24px 24px; mask-image: linear-gradient(#000, transparent 78%); animation: scan 8s linear infinite;
+    }
+    @keyframes scan { from { transform: translateY(0); } to { transform: translateY(24px); } }
+    .content { position: relative; z-index: 1; height: 100%; padding: 8px 6px 10px; display: grid; grid-template-rows: 66px 94px 46px minmax(0, 1fr) 148px; gap: 5px; }
+    .top { display: grid; align-items: stretch; }
+    .headline { border-left: 3px solid #00d4ff; padding-left: 10px; }
+    .eyebrow { color: #8beeff; font-size: 12px; letter-spacing: 0; text-shadow: 0 0 8px #00d4ff; }
+    h1 { margin: 3px 0 0; font-size: 30px; line-height: 1.02; letter-spacing: 0; }
+    .valueMeter { position: relative; padding: 8px; overflow: hidden; }
+    .meterTop { display: flex; justify-content: space-between; align-items: baseline; color: #9aa8b8; font-size: 11px; }
+    .moneyLine { display: flex; align-items: baseline; justify-content: space-between; margin-top: 4px; }
+    .moneyLine strong { font-size: 34px; line-height: 1; color: #fff; text-shadow: 0 0 14px rgba(0,212,255,.75); }
+    .moneyLine span { font-size: 22px; font-weight: 900; color: #ff5d6d; text-shadow: 0 0 14px rgba(255,51,74,.75); }
+    .meterTrack { position: relative; height: 15px; margin-top: 9px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); overflow: hidden; }
+    .meterSafe, .meterLost { position: absolute; inset-block: 0; transition: width .25s ease; }
+    .meterSafe { left: 0; background: linear-gradient(90deg, #00d4ff, #35ff80); box-shadow: 0 0 12px #35ff80; }
+    .meterLost { right: 0; width: 0; background: linear-gradient(90deg, #ffdf4d, #ff334a); box-shadow: 0 0 12px #ff334a; }
+    .hud { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .metric, .panel { border: 1px solid rgba(255,255,255,0.16); background: rgba(0,0,0,0.42); backdrop-filter: blur(5px); }
+    .metric { padding: 6px; min-height: 46px; }
+    .label { color: #9aa8b8; font-size: 10px; }
+    .value { margin-top: 2px; font-size: 17px; font-weight: 800; color: #fff; text-shadow: 0 0 8px rgba(0,212,255,.55); }
+    .mapPanel { position: relative; padding: 8px; min-height: 0; display: grid; grid-template-rows: 24px minmax(0, 1fr) 14px; }
+    .sectionTitle { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; font-size: 14px; color: #cfefff; }
+    .sectionTitle b { font-size: 15px; color: #fff; }
+    .scenario { color: #ffdf4d; font-weight: 800; text-shadow: 0 0 8px rgba(255,223,77,.65); }
+    .mapStage { min-height: 0; position: relative; overflow: hidden; background: radial-gradient(circle at 52% 45%, rgba(0,212,255,.08), transparent 45%); }
+    #map { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; display: block; z-index: 1; }
+    #waveCanvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; mix-blend-mode: screen; }
+    .waveLabel { position: absolute; z-index: 3; padding: 5px 8px; border: 1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.62); font-size: 12px; font-weight: 900; }
+    .waveLabel.red { right: 10px; top: 12px; color: #ff5d6d; text-shadow: 0 0 10px #ff334a; }
+    .waveLabel.green { left: 10px; bottom: 22px; color: #35ff80; text-shadow: 0 0 10px #35ff80; }
+    .pref {
+      stroke: rgba(255,255,255,.23); stroke-width: .42; vector-effect: non-scaling-stroke;
+      transition: fill .25s ease, filter .25s ease; filter: drop-shadow(0 0 3px rgba(0,212,255,.28));
+    }
+    .pref.coast { fill: rgba(255,255,255,.025); stroke: rgba(0,212,255,.42); stroke-width: .95; filter: drop-shadow(0 0 8px rgba(0,212,255,.34)); }
+    .cityDot { fill: #fff; stroke: #00d4ff; stroke-width: 1.4; filter: drop-shadow(0 0 6px #00d4ff); }
+    .cityLabel { font-size: 10px; fill: rgba(220,248,255,.92); font-weight: 800; text-shadow: 0 0 8px #00d4ff; }
+    .legend { display: flex; align-items: center; gap: 7px; color: #9aa8b8; font-size: 10px; }
+    .grad { flex: 1; height: 7px; background: linear-gradient(90deg, #111, #ffe15b, #ff334a, #111, #00d4ff, #35ff80); border-radius: 2px; }
+    .impact {
+      position: absolute; left: 13px; top: 44px; width: 192px; padding: 8px; z-index: 4;
+      background: rgba(0,0,0,.72); border: 1px solid rgba(255,223,77,.55);
+      color: #fff; font-size: 12px; box-shadow: 0 0 18px rgba(255,223,77,.18);
+    }
+    .impact b { display: block; font-size: 21px; color: #ffdf4d; text-shadow: 0 0 12px rgba(255,223,77,.75); }
+    .industries { padding: 8px; }
+    .battleCards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .card { min-height: 38px; padding: 6px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.045); }
+    .card .name { color: #cfefff; font-size: 11px; }
+    .card .score { margin-top: 3px; font-size: 18px; font-weight: 900; }
+    .card.win { border-color: rgba(53,255,128,.35); box-shadow: inset 0 0 14px rgba(53,255,128,.08); }
+    .card.win .score { color: #35ff80; text-shadow: 0 0 9px rgba(53,255,128,.65); }
+    .card.lose { border-color: rgba(255,51,74,.35); box-shadow: inset 0 0 14px rgba(255,51,74,.08); }
+    .card.lose .score { color: #ff5d6d; text-shadow: 0 0 9px rgba(255,51,74,.65); }
+    .countdown {
+      position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; pointer-events: none;
+    }
+    .countdown.hide { opacity: 0; visibility: hidden; transition: opacity .25s ease; }
+    .countText { font-size: 82px; font-weight: 900; color: #ffdf4d; text-shadow: 0 0 24px #ff334a; animation: pulse .72s steps(1) 4; }
+    @keyframes pulse { 50% { transform: scale(1.08); filter: brightness(1.5); } }
+    .final {
+      position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; padding: 28px;
+      background: rgba(0,0,0,.86); opacity: 0; visibility: hidden; transition: opacity .4s ease;
+    }
+    .final.show { opacity: 1; visibility: visible; }
+    .finalBox { border: 1px solid rgba(0,212,255,.55); background: rgba(0,0,0,.72); padding: 20px 16px; text-align: left; box-shadow: 0 0 26px rgba(0,212,255,.25); }
+    .finalBox h2 { margin: 0 0 12px; font-size: 28px; line-height: 1.05; color: #fff; }
+    .finalBox p { margin: 10px 0 0; font-size: 15px; color: #d9f8ff; }
+    .cta { margin-top: 14px; color: #ffdf4d; font-size: 19px; font-weight: 900; }
+  </style>
+</head>
+<body>
+  <canvas id="fx"></canvas>
+  <main class="stage">
+    <div class="countdown" id="countdown"><div class="countText" id="countText">3</div></div>
+    <div class="content">
+      <section class="top">
+        <div class="headline">
+          <div class="eyebrow">もし全国民に100万円配ったら</div>
+          <h1>120兆円ショック</h1>
+        </div>
+      </section>
+      <section class="panel valueMeter">
+        <div class="meterTop"><span>悲観シナリオの実質価値</span><span id="month">Month 0 / 36</span></div>
+        <div class="moneyLine"><strong id="power">100万円</strong><span id="lostValue">-0万円</span></div>
+        <div class="meterTrack"><div class="meterSafe" id="meterSafe"></div><div class="meterLost" id="meterLost"></div></div>
+      </section>
+      <section class="hud">
+        <div class="metric"><div class="label">津波到達</div><div class="value" id="waveReach">0%</div></div>
+        <div class="metric"><div class="label">楽観インフレ</div><div class="value" id="inflation">+0.0%</div></div>
+        <div class="metric"><div class="label">悲観インフレ</div><div class="value" id="pessimisticInflation">+0.0%</div></div>
+      </section>
+      <section class="panel mapPanel">
+        <div class="sectionTitle"><b>インフレ津波</b><span class="scenario" id="scenarioName">赤=物価高 / 緑=防波堤</span></div>
+        <div class="mapStage">
+          <svg id="map" viewBox="0 0 374 245" aria-label="インフレ津波の日本地図"></svg>
+          <canvas id="waveCanvas"></canvas>
+          <div class="waveLabel red">悲観: 赤い波が侵食</div>
+          <div class="waveLabel green">楽観: 緑の防波堤</div>
+        </div>
+        <div class="impact"><b id="impactValue">100万円が削れる</b><span id="impactText">悲観では物価高が後追いで広がる</span></div>
+        <div class="legend"><span>打撃</span><div class="grad"></div><span>恩恵</span></div>
+      </section>
+      <section class="panel industries">
+        <div class="sectionTitle"><b>勝ち負けカード</b><span>悲観時の業種ショック</span></div>
+        <div id="industryRows" class="battleCards"></div>
+      </section>
+    </div>
+    <div class="final" id="final">
+      <div class="finalBox">
+        <h2>給付は増える。<br>でも価値は削られる。</h2>
+        <p>この条件だと恩恵は消費地密着型に集中し、輸入・エネルギー負担が遅れて拡大。</p>
+        <div class="cta">あなたなら100万円、何に使う？</div>
+      </div>
+    </div>
+  </main>
+  <script>
+    const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const scenarios = [
+      { name: "楽観", maxInflation: 3.0, spendPeak: 84, importShock: 0.5, supply: 1.12 },
+      { name: "中立", maxInflation: 7.2, spendPeak: 102, importShock: 1.0, supply: 0.92 },
+      { name: "悲観", maxInflation: 16.4, spendPeak: 116, importShock: 1.7, supply: 0.72 }
+    ];
+    const prefs = [
+      [1,"北海道",1.02,.9],[2,"青森",.82,.82],[3,"岩手",.86,.78],[4,"宮城",1.02,.86],[5,"秋田",.76,.78],[6,"山形",.83,.74],[7,"福島",.92,.9],
+      [8,"茨城",.96,.96],[9,"栃木",.9,.82],[10,"群馬",.88,.8],[11,"埼玉",1.04,.92],[12,"千葉",1.08,1.04],[13,"東京",1.28,1.18],[14,"神奈川",1.2,1.06],
+      [15,"新潟",.88,.78],[16,"富山",.86,.78],[17,"石川",.9,.8],[18,"福井",.82,.74],[19,"山梨",.9,.75],[20,"長野",.94,.74],[21,"岐阜",.9,.78],
+      [22,"静岡",1.02,.9],[23,"愛知",1.12,.98],[24,"三重",.9,.92],[25,"滋賀",.88,.78],[26,"京都",1.18,.82],[27,"大阪",1.22,1.02],[28,"兵庫",1.04,.9],
+      [29,"奈良",.84,.74],[30,"和歌山",.82,.82],[31,"鳥取",.74,.7],[32,"島根",.73,.7],[33,"岡山",.9,.82],[34,"広島",1.0,.88],[35,"山口",.84,.92],
+      [36,"徳島",.78,.76],[37,"香川",.86,.78],[38,"愛媛",.82,.84],[39,"高知",.76,.76],[40,"福岡",1.08,.92],[41,"佐賀",.78,.74],[42,"長崎",.86,.78],
+      [43,"熊本",.88,.8],[44,"大分",.84,.86],[45,"宮崎",.78,.76],[46,"鹿児島",.86,.84],[47,"沖縄",1.16,.94]
+    ];
+    const industries = [
+      ["飲食", 1.26, .45], ["観光", 1.38, .38], ["小売", 1.12, .55], ["サービス", 1.05, .52], ["輸入業", .56, 1.22], ["エネルギー", .45, 1.5]
+    ];
+    const els = {
+      map: document.getElementById("map"), rows: document.getElementById("industryRows"),
+      month: document.getElementById("month"), inflation: document.getElementById("inflation"), power: document.getElementById("power"),
+      lostValue: document.getElementById("lostValue"), meterSafe: document.getElementById("meterSafe"), meterLost: document.getElementById("meterLost"), waveReach: document.getElementById("waveReach"),
+      pessimisticInflation: document.getElementById("pessimisticInflation"), waveCanvas: document.getElementById("waveCanvas"),
+      scenario: document.getElementById("scenarioName"), impactValue: document.getElementById("impactValue"),
+      impactText: document.getElementById("impactText"), final: document.getElementById("final")
+    };
+    const countText = document.getElementById("countText");
+    const countdown = document.getElementById("countdown");
+    [[700, "2"], [1400, "1"], [2100, "IMPACT"], [3200, ""]].forEach(([ms, text]) => {
+      setTimeout(() => {
+        if (!text) countdown.classList.add("hide");
+        else {
+          countText.textContent = text;
+          countText.style.fontSize = text === "IMPACT" ? "43px" : "82px";
+        }
+      }, ms);
+    });
+    function make(tag, attrs, parent) {
+      const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v));
+      parent.appendChild(el); return el;
+    }
+    const prefEls = new Map();
+    const LAT_MIN = 23.4, LAT_MAX = 46.4, LNG_MIN = 122.6, LNG_MAX = 146.3;
+    function project(lng, lat) {
+      const x = 5 + (lng - LNG_MIN) / (LNG_MAX - LNG_MIN) * 364;
+      const latRad = lat * Math.PI / 180;
+      const mercN = Math.log(Math.tan(Math.PI / 4 + latRad / 2));
+      const mercMax = Math.log(Math.tan(Math.PI / 4 + LAT_MAX * Math.PI / 360));
+      const mercMin = Math.log(Math.tan(Math.PI / 4 + LAT_MIN * Math.PI / 360));
+      const y = 2 + (1 - (mercN - mercMin) / (mercMax - mercMin)) * 233;
+      return [x, y];
+    }
+    function pathFromGeometry(geometry) {
+      const polys = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
+      return polys.map(poly => poly.map(ring => ring.map(([lng, lat], i) => {
+        const [x, y] = project(lng, lat);
+        return `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(" ") + " Z").join(" ")).join(" ");
+    }
+    function addCity(label, lng, lat) {
+      const [x, y] = project(lng, lat);
+      make("circle", { class: "cityDot", cx: x, cy: y, r: 2.6 }, els.map);
+      make("text", { class: "cityLabel", x: x + 5, y: y - 5 }, els.map).textContent = label;
+    }
+    function addMapFeature(feature) {
+      const id = feature.properties.id;
+      const d = pathFromGeometry(feature.geometry);
+      make("path", { class: "pref coast", d, fill: "#071016" }, els.map);
+      const path = make("path", { class: "pref", d, fill: "#111" }, els.map);
+      prefEls.set(id, path);
+    }
+    async function loadJapanMap() {
+      try {
+        const res = await fetch("japan.geojson");
+        const geo = await res.json();
+        geo.features.sort((a, b) => a.properties.id - b.properties.id).forEach(feature => {
+          addMapFeature(feature);
+        });
+        [["東京", 139.76, 35.68], ["大阪", 135.50, 34.69], ["福岡", 130.40, 33.59], ["札幌", 141.35, 43.06]]
+          .forEach(([label, lng, lat]) => addCity(label, lng, lat));
+      } catch (e) {
+        console.warn("GeoJSON load failed", e);
+      }
+    }
+    loadJapanMap();
+    industries.forEach(([name]) => {
+      const card = document.createElement("div"); card.className = "card";
+      card.innerHTML = `<div class="name">${name}</div><div class="score">0</div>`;
+      els.rows.appendChild(card);
+    });
+    const cardEls = [...els.rows.querySelectorAll(".card")];
+    function color(score) {
+      if (score >= 0) {
+        const t = Math.min(1, score / 60); return `rgb(${Math.round(15 + 40*t)}, ${Math.round(60 + 195*t)}, ${Math.round(80 + 48*t)})`;
+      }
+      const t = Math.min(1, -score / 60); return `rgb(${Math.round(35 + 220*t)}, ${Math.round(22 + 200*(1-t))}, ${Math.round(18 + 35*(1-t))})`;
+    }
+    function model(month, s) {
+      const t = month / 36;
+      const burst = Math.sin(Math.min(1, t * 1.35) * Math.PI);
+      const consumption = 18 + s.spendPeak * (1 - Math.exp(-4.5 * t)) * (1 - 0.18 * t);
+      const inf = s.maxInflation * (1 - Math.exp(-3.2 * t)) + Math.max(0, t - .55) * s.importShock * 3;
+      return { t, burst, consumption, inf, power: 100 / (1 + inf / 100) };
+    }
+    function prefScore(month, scenario, pref, index) {
+      const m = model(month, scenario);
+      return (m.consumption * pref[2] * .55 * scenario.supply) - (m.inf * pref[3] * 7.2 * scenario.importShock) + Math.sin((month + index) * .35) * 4;
+    }
+    function netImpact(month, scenario) {
+      const m = model(month, scenario);
+      return m.consumption * .68 - m.inf * 8.2 * scenario.importShock;
+    }
+    function update() {
+      const elapsed = performance.now() / (prefersReduced ? 2400 : 380);
+      const month = Math.min(36, Math.floor(elapsed % 40));
+      const optimistic = scenarios[0];
+      const pessimistic = scenarios[2];
+      const optModel = model(month, optimistic);
+      const pesModel = model(month, pessimistic);
+      els.final.classList.toggle("show", month > 35);
+      els.month.textContent = `Month ${month} / 36`;
+      els.inflation.textContent = `+${optModel.inf.toFixed(1)}%`;
+      els.pessimisticInflation.textContent = `+${pesModel.inf.toFixed(1)}%`;
+      els.power.textContent = `${pesModel.power.toFixed(0)}万円`;
+      els.lostValue.textContent = `-${(100 - pesModel.power).toFixed(0)}万円`;
+      els.meterSafe.style.width = `${pesModel.power}%`;
+      els.meterLost.style.width = `${100 - pesModel.power}%`;
+      els.waveReach.textContent = `${Math.round(Math.min(100, month / 36 * 100))}%`;
+      drawWave(month, pesModel.inf);
+      els.impactValue.textContent = `${pesModel.power.toFixed(0)}万円`;
+      els.impactText.textContent = "100万円の実質価値が物価高で目減り";
+      prefs.forEach((p, i) => {
+        const opt = prefScore(month, optimistic, p, i);
+        const pes = prefScore(month, pessimistic, p, i);
+        const waveBias = Math.max(-60, pes - opt * .52);
+        const path = prefEls.get(p[0]);
+        if (!path) return;
+        path.setAttribute("fill", color(waveBias));
+        path.style.filter = waveBias > 24 ? "drop-shadow(0 0 8px #35ff80)" : waveBias < -22 ? "drop-shadow(0 0 8px #ff334a)" : "drop-shadow(0 0 3px rgba(0,212,255,.25))";
+      });
+      industries.forEach(([name, upside, exposure], i) => {
+        const pesScore = (pesModel.consumption * upside * .72) - (pesModel.inf * exposure * 10.4);
+        cardEls[i].className = `card ${pesScore >= 0 ? "win" : "lose"}`;
+        cardEls[i].querySelector(".score").textContent = `${pesScore >= 0 ? "+" : ""}${pesScore.toFixed(0)}`;
+      });
+      requestAnimationFrame(update);
+    }
+    const waveCtx = els.waveCanvas.getContext("2d");
+    function drawWave(month, inflation) {
+      const w = els.waveCanvas.clientWidth, h = els.waveCanvas.clientHeight;
+      if (!w || !h) return;
+      waveCtx.clearRect(0, 0, w, h);
+      const t = month / 36;
+      const redX = -w * .22 + t * w * 1.28;
+      const red = waveCtx.createRadialGradient(redX, h * .46, 4, redX, h * .46, w * (.18 + t * .36));
+      red.addColorStop(0, "rgba(255, 51, 74, .65)");
+      red.addColorStop(.38, "rgba(255, 223, 77, .32)");
+      red.addColorStop(1, "rgba(255, 51, 74, 0)");
+      waveCtx.fillStyle = red;
+      waveCtx.beginPath();
+      waveCtx.arc(redX, h * .46 + Math.sin(t * 10) * 8, w * (.18 + t * .36), 0, Math.PI * 2);
+      waveCtx.fill();
+      for (let i = 0; i < 5; i++) {
+        waveCtx.strokeStyle = `rgba(255, 51, 74, ${.32 - i * .045})`;
+        waveCtx.lineWidth = 3 + i * 2;
+        waveCtx.beginPath();
+        const y = h * (.27 + i * .105);
+        for (let x = 0; x <= w; x += 10) {
+          const yy = y + Math.sin(x * .035 + t * 16 + i) * (7 + inflation * .25);
+          if (x === 0) waveCtx.moveTo(x, yy);
+          else waveCtx.lineTo(x, yy);
+        }
+        waveCtx.stroke();
+      }
+      const shieldX = w * (.30 + Math.sin(t * 8) * .02);
+      const shield = waveCtx.createLinearGradient(shieldX - 24, 0, shieldX + 42, 0);
+      shield.addColorStop(0, "rgba(53,255,128,0)");
+      shield.addColorStop(.45, "rgba(53,255,128,.78)");
+      shield.addColorStop(1, "rgba(0,212,255,0)");
+      waveCtx.fillStyle = shield;
+      waveCtx.beginPath();
+      waveCtx.ellipse(shieldX, h * .53, 24, h * .42, -.45, 0, Math.PI * 2);
+      waveCtx.fill();
+    }
+    const canvas = document.getElementById("fx"), ctx = canvas.getContext("2d");
+    let particles = [];
+    function resize() {
+      canvas.width = innerWidth; canvas.height = innerHeight;
+      const rect = els.waveCanvas.getBoundingClientRect();
+      els.waveCanvas.width = Math.max(1, Math.floor(rect.width * devicePixelRatio));
+      els.waveCanvas.height = Math.max(1, Math.floor(rect.height * devicePixelRatio));
+      waveCtx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+      particles = Array.from({ length: 70 }, () => ({ x: Math.random()*canvas.width, y: Math.random()*canvas.height, vx: (Math.random()-.5)*.45, vy: Math.random()*.7+.15, r: Math.random()*1.8+.5 }));
+    }
+    function fx() {
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      particles.forEach(p => {
+        p.x += p.vx; p.y += p.vy; if (p.y > canvas.height) { p.y = -10; p.x = Math.random()*canvas.width; }
+        ctx.fillStyle = Math.random() > .18 ? "rgba(0,212,255,.55)" : "rgba(255,51,74,.5)";
+        ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fill();
+      });
+      requestAnimationFrame(fx);
+    }
+    addEventListener("resize", resize); resize(); fx(); update();
+  </script>
+</body>
+</html>
